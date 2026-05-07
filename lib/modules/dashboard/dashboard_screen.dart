@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../models/application.dart';
-
+import '../common/widgets/glass_card.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -14,117 +14,213 @@ class DashboardScreen extends ConsumerWidget {
     final stats = ref.watch(dashboardStatsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Dashboard')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildSummaryCards(stats, context),
-            const SizedBox(height: 24),
-            const Text('Applications Overview', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 250,
-              child: _buildPieChart(stats),
+      body: SafeArea(
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Good Morning,',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                                fontSize: 16,
+                              ),
+                            ).animate().fadeIn().slideX(begin: -0.2),
+                            Text(
+                              'Nisarg Ramani',
+                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ).animate().fadeIn(delay: 100.ms).slideX(begin: -0.2),
+                          ],
+                        ),
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+                          child: const Icon(Icons.person),
+                        ).animate().scale(delay: 200.ms, curve: Curves.easeOutBack),
+                      ],
+                    ),
+                    const SizedBox(height: 32),
+                    _buildQuickStats(context, stats),
+                    const SizedBox(height: 32),
+                    Text(
+                      'Application Pipeline',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ).animate().fadeIn(delay: 400.ms),
+                    const SizedBox(height: 16),
+                    _buildChartCard(context, stats),
+                    const SizedBox(height: 100), // padding for bottom nav
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 24),
-            const Text('Recent Applications', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            _buildRecentApplications(stats, context),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSummaryCards(DashboardStats stats, BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      crossAxisSpacing: 16,
-      mainAxisSpacing: 16,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.5,
+  Widget _buildQuickStats(BuildContext context, DashboardStats stats) {
+    return Row(
       children: [
-        _buildStatCard('Total', stats.totalApplications, Colors.blue),
-        _buildStatCard('Shortlisted', stats.shortlistedCount, Colors.orange),
-        _buildStatCard('Interviews', stats.interviewScheduledCount, Colors.purple),
-        _buildStatCard('Selected', stats.selectedCount, Colors.green),
+        Expanded(
+          child: _StatCard(
+            title: 'Total Applications',
+            value: stats.totalApplications.toString(),
+            icon: Icons.work_outline,
+            color: Theme.of(context).colorScheme.primary,
+            delay: 200,
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: _StatCard(
+            title: 'Total Resumes',
+            value: stats.totalResumes.toString(),
+            icon: Icons.description_outlined,
+            color: Theme.of(context).colorScheme.secondary,
+            delay: 300,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildStatCard(String title, int count, Color color) {
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(title, style: const TextStyle(fontSize: 14, color: Colors.grey)),
-            const SizedBox(height: 8),
-            Text(
-              count.toString(),
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: color),
+  Widget _buildChartCard(BuildContext context, DashboardStats stats) {
+    if (stats.applicationsByStatus.isEmpty) {
+      return GlassCard(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32.0),
+            child: Column(
+              children: [
+                const Icon(Icons.pie_chart_outline, size: 48, color: Colors.grey),
+                const SizedBox(height: 16),
+                const Text('Not enough data to generate chart'),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildPieChart(DashboardStats stats) {
-    if (stats.totalApplications == 0) {
-      return const Center(child: Text('No applications yet.'));
+      ).animate().fadeIn(delay: 500.ms).slideY(begin: 0.2);
     }
 
-    return PieChart(
-      PieChartData(
-        sectionsSpace: 2,
-        centerSpaceRadius: 40,
-        sections: [
-          if (stats.appliedCount > 0)
-            PieChartSectionData(color: Colors.blue, value: stats.appliedCount.toDouble(), title: '${stats.appliedCount}', radius: 50),
-          if (stats.shortlistedCount > 0)
-            PieChartSectionData(color: Colors.orange, value: stats.shortlistedCount.toDouble(), title: '${stats.shortlistedCount}', radius: 50),
-          if (stats.interviewScheduledCount > 0)
-            PieChartSectionData(color: Colors.purple, value: stats.interviewScheduledCount.toDouble(), title: '${stats.interviewScheduledCount}', radius: 50),
-          if (stats.rejectedCount > 0)
-            PieChartSectionData(color: Colors.red, value: stats.rejectedCount.toDouble(), title: '${stats.rejectedCount}', radius: 50),
-          if (stats.selectedCount > 0)
-            PieChartSectionData(color: Colors.green, value: stats.selectedCount.toDouble(), title: '${stats.selectedCount}', radius: 50),
+    final List<PieChartSectionData> sections = [];
+    final colors = [Colors.blue, Colors.purple, Colors.orange, Colors.red, Colors.green];
+    int colorIndex = 0;
+
+    stats.applicationsByStatus.forEach((status, count) {
+      if (count > 0) {
+        sections.add(
+          PieChartSectionData(
+            value: count.toDouble(),
+            title: '${(count / stats.totalApplications * 100).toStringAsFixed(1)}%',
+            color: colors[colorIndex % colors.length],
+            radius: 50,
+            titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+          ),
+        );
+        colorIndex++;
+      }
+    });
+
+    return GlassCard(
+      child: Column(
+        children: [
+          SizedBox(
+            height: 200,
+            child: PieChart(
+              PieChartData(
+                sectionsSpace: 4,
+                centerSpaceRadius: 40,
+                sections: sections,
+              ),
+            ).animate().scale(duration: 800.ms, curve: Curves.easeOutCubic),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: stats.applicationsByStatus.entries.map((e) {
+              if (e.value == 0) return const SizedBox.shrink();
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, color: colors[stats.applicationsByStatus.keys.toList().indexOf(e.key) % colors.length])),
+                  const SizedBox(width: 4),
+                  Text('${e.key.displayName}: ${e.value}', style: const TextStyle(fontSize: 12)),
+                ],
+              );
+            }).toList(),
+          ).animate().fadeIn(delay: 800.ms),
         ],
       ),
-    );
+    ).animate().fadeIn(delay: 500.ms).slideY(begin: 0.2);
   }
+}
 
-  Widget _buildRecentApplications(DashboardStats stats, BuildContext context) {
-    if (stats.recentApplications.isEmpty) {
-      return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(16.0),
-          child: Text('No recent applications.'),
-        ),
-      );
-    }
+class _StatCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final int delay;
 
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: stats.recentApplications.length,
-      separatorBuilder: (_, __) => const Divider(),
-      itemBuilder: (context, index) {
-        final app = stats.recentApplications[index];
-        return ListTile(
-          title: Text(app.jobRole, style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('${app.companyName} • ${app.status.displayName}'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.goNamed('application_details', pathParameters: {'id': app.id}),
-        );
-      },
-    );
+  const _StatCard({
+    required this.title,
+    required this.value,
+    required this.icon,
+    required this.color,
+    required this.delay,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: color, size: 24),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ).animate().fadeIn(duration: 1000.ms).scale(),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    ).animate().fadeIn(delay: delay.ms).slideY(begin: 0.2);
   }
 }

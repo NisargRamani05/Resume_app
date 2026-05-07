@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../providers/resume_provider.dart';
 import '../../models/resume.dart';
 import '../../core/utils/validators.dart';
+import '../common/widgets/glass_card.dart';
+import '../common/widgets/gradient_button.dart';
 
 class ResumeBuilderScreen extends ConsumerStatefulWidget {
   final String? resumeId;
@@ -14,6 +17,7 @@ class ResumeBuilderScreen extends ConsumerStatefulWidget {
 }
 
 class _ResumeBuilderScreenState extends ConsumerState<ResumeBuilderScreen> {
+  int _currentStep = 0;
   final _formKey = GlobalKey<FormState>();
   
   // Personal Details
@@ -52,7 +56,7 @@ class _ResumeBuilderScreenState extends ConsumerState<ResumeBuilderScreen> {
       _techSkillsCtrl.text = _existingResume!.technicalSkills.join(', ');
       _softSkillsCtrl.text = _existingResume!.softSkills.join(', ');
     } catch (e) {
-      // Resume not found
+      debugPrint('Error loading resume: $e');
     }
   }
 
@@ -85,7 +89,7 @@ class _ResumeBuilderScreenState extends ConsumerState<ResumeBuilderScreen> {
       portfolioUrl: _portfolioCtrl.text,
       technicalSkills: techSkills,
       softSkills: softSkills,
-      education: _existingResume?.education ?? [], // Keep existing if edit
+      education: _existingResume?.education ?? [],
       experience: _existingResume?.experience ?? [],
       createdAt: _existingResume?.createdAt,
     );
@@ -99,14 +103,14 @@ class _ResumeBuilderScreenState extends ConsumerState<ResumeBuilderScreen> {
       
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Resume saved successfully!')),
+          const SnackBar(content: Text('Resume saved successfully!'), backgroundColor: Colors.green),
         );
         context.pop();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error saving resume: $e')),
+          SnackBar(content: Text('Error saving resume: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -115,59 +119,90 @@ class _ResumeBuilderScreenState extends ConsumerState<ResumeBuilderScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(widget.resumeId == null ? 'Create Resume' : 'Edit Resume'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.check),
-            onPressed: _saveResume,
-          )
-        ],
+        backgroundColor: Colors.transparent,
+        elevation: 0,
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16.0),
-          children: [
-            _buildSectionTitle('Personal Details'),
-            _buildTextField(controller: _fullNameCtrl, label: 'Full Name', required: true),
-            const SizedBox(height: 12),
-            _buildTextField(controller: _emailCtrl, label: 'Email', required: true, keyboardType: TextInputType.emailAddress),
-            const SizedBox(height: 12),
-            _buildTextField(controller: _phoneCtrl, label: 'Phone Number', required: true, keyboardType: TextInputType.phone),
-            const SizedBox(height: 12),
-            _buildTextField(controller: _addressCtrl, label: 'Address'),
-            const SizedBox(height: 12),
-            _buildTextField(controller: _linkedinCtrl, label: 'LinkedIn URL'),
-            const SizedBox(height: 12),
-            _buildTextField(controller: _portfolioCtrl, label: 'Portfolio URL'),
-            
-            const SizedBox(height: 24),
-            _buildSectionTitle('Skills (Comma separated)'),
-            _buildTextField(controller: _techSkillsCtrl, label: 'Technical Skills (e.g. Flutter, Dart, Firebase)', maxLines: 2),
-            const SizedBox(height: 12),
-            _buildTextField(controller: _softSkillsCtrl, label: 'Soft Skills (e.g. Leadership, Communication)', maxLines: 2),
-
-            const SizedBox(height: 32),
-            ElevatedButton(
-              onPressed: _saveResume,
-              child: const Text('Save Resume'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: Theme.of(context).colorScheme.primary,
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: Stepper(
+            type: StepperType.vertical,
+            currentStep: _currentStep,
+            onStepContinue: () {
+              if (_currentStep < 1) {
+                setState(() => _currentStep += 1);
+              } else {
+                _saveResume();
+              }
+            },
+            onStepCancel: () {
+              if (_currentStep > 0) {
+                setState(() => _currentStep -= 1);
+              }
+            },
+            controlsBuilder: (context, details) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 24.0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GradientButton(
+                        text: _currentStep == 1 ? 'Save Resume' : 'Continue',
+                        onPressed: details.onStepContinue!,
+                      ),
+                    ),
+                    if (_currentStep > 0) ...[
+                      const SizedBox(width: 16),
+                      TextButton(
+                        onPressed: details.onStepCancel,
+                        child: const Text('Back'),
+                      ),
+                    ]
+                  ],
+                ),
+              );
+            },
+            steps: [
+              Step(
+                title: const Text('Personal Details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                content: GlassCard(
+                  child: Column(
+                    children: [
+                      _buildTextField(controller: _fullNameCtrl, label: 'Full Name', required: true, icon: Icons.person_outline),
+                      const SizedBox(height: 16),
+                      _buildTextField(controller: _emailCtrl, label: 'Email', required: true, keyboardType: TextInputType.emailAddress, icon: Icons.email_outlined),
+                      const SizedBox(height: 16),
+                      _buildTextField(controller: _phoneCtrl, label: 'Phone Number', required: true, keyboardType: TextInputType.phone, icon: Icons.phone_outlined),
+                      const SizedBox(height: 16),
+                      _buildTextField(controller: _addressCtrl, label: 'Address', icon: Icons.location_on_outlined),
+                      const SizedBox(height: 16),
+                      _buildTextField(controller: _linkedinCtrl, label: 'LinkedIn URL', icon: Icons.link),
+                      const SizedBox(height: 16),
+                      _buildTextField(controller: _portfolioCtrl, label: 'Portfolio URL', icon: Icons.web_asset),
+                    ],
+                  ),
+                ).animate().fadeIn().slideY(begin: 0.1),
+                isActive: _currentStep >= 0,
+                state: _currentStep > 0 ? StepState.complete : StepState.indexed,
+              ),
+              Step(
+                title: const Text('Skills', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                content: GlassCard(
+                  child: Column(
+                    children: [
+                      _buildTextField(controller: _techSkillsCtrl, label: 'Technical Skills', hint: 'Flutter, Dart, Firebase (Comma separated)', maxLines: 3, icon: Icons.code),
+                      const SizedBox(height: 16),
+                      _buildTextField(controller: _softSkillsCtrl, label: 'Soft Skills', hint: 'Leadership, Teamwork (Comma separated)', maxLines: 3, icon: Icons.psychology_outlined),
+                    ],
+                  ),
+                ).animate().fadeIn().slideY(begin: 0.1),
+                isActive: _currentStep >= 1,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -176,9 +211,11 @@ class _ResumeBuilderScreenState extends ConsumerState<ResumeBuilderScreen> {
   Widget _buildTextField({
     required TextEditingController controller,
     required String label,
+    String? hint,
     bool required = false,
     TextInputType? keyboardType,
     int maxLines = 1,
+    IconData? icon,
   }) {
     return TextFormField(
       controller: controller,
@@ -186,22 +223,17 @@ class _ResumeBuilderScreenState extends ConsumerState<ResumeBuilderScreen> {
       maxLines: maxLines,
       decoration: InputDecoration(
         labelText: required ? '$label *' : label,
-        alignLabelWithHint: maxLines > 1,
+        hintText: hint,
+        prefixIcon: icon != null ? Icon(icon) : null,
       ),
       validator: (value) {
         if (required) {
           final reqError = Validators.required(value, label);
           if (reqError != null) return reqError;
         }
-        if (keyboardType == TextInputType.emailAddress) {
-          return Validators.email(value);
-        }
-        if (keyboardType == TextInputType.phone) {
-          return Validators.phone(value);
-        }
-        if (label.contains('URL')) {
-          return Validators.url(value);
-        }
+        if (keyboardType == TextInputType.emailAddress) return Validators.email(value);
+        if (keyboardType == TextInputType.phone) return Validators.phone(value);
+        if (label.contains('URL')) return Validators.url(value);
         return null;
       },
     );

@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../providers/application_provider.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../providers/search_filter_provider.dart';
 import '../../models/application.dart';
 import 'widgets/filter_bottom_sheet.dart';
+import '../common/widgets/glass_card.dart';
+import '../common/widgets/animated_status_chip.dart';
+import '../common/widgets/empty_state.dart';
 
 class ApplicationListScreen extends ConsumerWidget {
   const ApplicationListScreen({super.key});
@@ -15,150 +18,163 @@ class ApplicationListScreen extends ConsumerWidget {
     final applications = ref.watch(filteredApplicationsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Job Applications')),
-      body: Column(
-        children: [
-          _buildSearchBar(context, ref),
-          Expanded(
-            child: applications.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.search_off, size: 64, color: Colors.grey.shade400),
-                        const SizedBox(height: 16),
-                        const Text('No applications match your criteria.'),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(16.0),
-                    itemCount: applications.length,
-                    itemBuilder: (context, index) {
-                      final app = applications[index];
-                      return _buildApplicationCard(context, app);
-                    },
-                  ),
-          ),
-        ],
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('Job Applications'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.goNamed('add_application'),
-        icon: const Icon(Icons.add),
-        label: const Text('Add Application'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildSearchBar(context, ref).animate().fadeIn().slideY(begin: -0.2),
+            Expanded(
+              child: applications.isEmpty
+                  ? const EmptyStateWidget(
+                      icon: Icons.search_off_rounded,
+                      title: 'No Matches Found',
+                      subtitle: 'Try adjusting your search or filters.',
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), // Padding for bottom nav
+                      itemCount: applications.length,
+                      itemBuilder: (context, index) {
+                        final app = applications[index];
+                        return _buildApplicationCard(context, app, index);
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 80.0), // Above bottom nav
+        child: FloatingActionButton.extended(
+          onPressed: () => context.goNamed('add_application'),
+          icon: const Icon(Icons.add),
+          label: const Text('Add Job'),
+        ).animate().scale(delay: 400.ms, curve: Curves.easeOutBack),
       ),
     );
   }
 
   Widget _buildSearchBar(BuildContext context, WidgetRef ref) {
     return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search by company or role...',
-                prefixIcon: const Icon(Icons.search),
-                contentPadding: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        borderRadius: 20,
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                decoration: const InputDecoration(
+                  hintText: 'Search roles or companies...',
+                  prefixIcon: Icon(Icons.search),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  fillColor: Colors.transparent,
+                  filled: false,
+                ),
+                onChanged: (value) => ref.read(searchFilterNotifierProvider.notifier).updateQuery(value),
               ),
-              onChanged: (value) => ref.read(searchFilterNotifierProvider.notifier).updateQuery(value),
             ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.filter_list),
-            onPressed: () {
-              showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                builder: (context) => const FilterBottomSheet(),
-              );
-            },
-          )
-        ],
+            Container(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: IconButton(
+                icon: Icon(Icons.filter_list, color: Theme.of(context).colorScheme.primary),
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    useRootNavigator: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (context) => Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+                      ),
+                      child: const FilterBottomSheet(),
+                    ),
+                  );
+                },
+              ),
+            )
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildApplicationCard(BuildContext context, Application app) {
-    Color statusColor;
-    switch (app.status) {
-      case ApplicationStatus.applied:
-        statusColor = Colors.blue;
-        break;
-      case ApplicationStatus.shortlisted:
-        statusColor = Colors.orange;
-        break;
-      case ApplicationStatus.interviewScheduled:
-        statusColor = Colors.purple;
-        break;
-      case ApplicationStatus.rejected:
-        statusColor = Colors.red;
-        break;
-      case ApplicationStatus.selected:
-        statusColor = Colors.green;
-        break;
-    }
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+  Widget _buildApplicationCard(BuildContext context, Application app, int index) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16.0),
+      child: GlassCard(
         onTap: () => context.goNamed('application_details', pathParameters: {'id': app.id}),
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Center(
                     child: Text(
-                      app.jobRole,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      app.companyName.isNotEmpty ? app.companyName[0].toUpperCase() : '?',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: statusColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: statusColor.withOpacity(0.5)),
-                    ),
-                    child: Text(
-                      app.status.displayName,
-                      style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        app.jobRole,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        app.companyName,
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 14),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.business, size: 16, color: Colors.grey),
-                  const SizedBox(width: 8),
-                  Text(app.companyName, style: const TextStyle(fontSize: 16)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.calendar_today, size: 16, color: Colors.grey),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Applied on ${DateFormat.yMMMd().format(app.dateApplied)}',
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+                AnimatedStatusChip(status: app.status),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Icon(Icons.calendar_today, size: 14, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5)),
+                const SizedBox(width: 6),
+                Text(
+                  'Applied: ${DateFormat('MMM dd, yyyy').format(app.dateApplied)}',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5), fontSize: 12),
+                ),
+              ],
+            ),
+          ],
         ),
-      ),
+      ).animate().fadeIn(delay: (index * 100).ms).slideX(begin: 0.1),
     );
   }
 }
